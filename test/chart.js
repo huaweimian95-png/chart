@@ -52,22 +52,36 @@ describe('Chart lifecycle', function () {
 		assert.strictEqual(chart.yAxisLeft.scale, null);
 	});
 
-	it('uses independent axes for series and tooltip markers', function () {
+	it('orders tooltip rows and markers by screen position across independent axes', function () {
 		let date = new Date('2025-01-01T00:00:00Z');
 		let later = new Date('2025-01-01T01:00:00Z');
 		chart.setDatasets([
-			{ key: 'temp', type: 'line', color: 'red', unit: 'C',
+			{ key: 'wind', label: 'Wind', type: 'line', color: 'green', values: [] },
+			{ key: 'temp', label: 'Temperature', type: 'line', color: 'red', unit: 'C',
 				values: [{ x: date, y: -4 }, { x: later, y: 2 }] },
-			{ key: 'rain', type: 'line', color: 'blue', unit: 'mm',
+			{ key: 'rain', label: 'Rain', type: 'line', color: 'blue', unit: 'mm',
 				values: [{ x: date, y: 2 }, { x: later, y: 5 }] },
 		]);
 		chart.datasetRenderer.draw.flush();
 		assert.ok(chart.yAxisLeft.domain[0] < -4);
 		assert.ok(chart.yAxisRight.domain[1] > 5);
+
+		let list = () => Array.from(document.querySelectorAll('.tooltip__list > *'),
+			node => node.textContent);
+		let circles = () => Array.from(document.querySelectorAll('.tooltip__circle'),
+			node => [node.getAttribute('fill'), +node.getAttribute('cy')]);
 		chart.emit('glassmove', { x: 0, y: 10 });
-		let circles = document.querySelectorAll('.tooltip__circle');
-		assert.strictEqual(circles.length, 2);
-		assert.strictEqual(+circles[1].getAttribute('cy'), chart.yAxisRight.scale(2));
+		assert.deepStrictEqual(list(), ['Rain', '2', 'Temperature', '-4', 'Wind', '-']);
+		assert.deepStrictEqual(circles(), [
+			['blue', chart.yAxisRight.scale(2)], ['red', chart.yAxisLeft.scale(-4)],
+		]);
+
+		chart.emit('glassmove', { x: chart.xAxis.scale(later), y: 10 });
+		assert.deepStrictEqual(list(), ['Temperature', '2', 'Rain', '5', 'Wind', '-']);
+		assert.deepStrictEqual(circles(), [
+			['red', chart.yAxisLeft.scale(2)], ['blue', chart.yAxisRight.scale(5)],
+		]);
+		assert.deepStrictEqual(chart.datasets.map(dataset => dataset.key), ['wind', 'temp', 'rain']);
 	});
 
 	it('uses configurable tick and tooltip formatters across DST', function () {
